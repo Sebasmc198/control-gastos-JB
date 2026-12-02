@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 import gspread
@@ -20,7 +21,18 @@ creds = Credentials.from_service_account_info(
 
 client = gspread.authorize(creds)
 
-sheet = client.open_by_key("18D_ctBRRxOSGcHIqdQJ0UmcC1w0valrq9teE6u0q-tQ").sheet1
+sheet = client.open_by_key(
+    "18D_ctBRRxOSGcHIqdQJ0UmcC1w0valrq9teE6u0q-tQ"
+).sheet1
+
+# ----------------------------------------
+# VERIFICAR Y ACTUALIZAR ENCABEZADOS
+# ----------------------------------------
+
+encabezados = sheet.row_values(1)
+
+if "Proveedor" not in encabezados:
+    sheet.update_cell(1, len(encabezados) + 1, "Proveedor")
 
 # ----------------------------------------
 # LISTAS
@@ -98,37 +110,46 @@ INSUMOS = [
     "Vainilla",
     "Wafles",
     "Yogurth",
-    "Zanahoria"
-]
-
-OPERATIVOS = [
+    "Zanahoria",
     "Aluminio",
-    "Bolsas Basura",
+    "Bolsas basura",
+    "Bolsas Karf",
     "Bolsas chiles",
-    "Bolsas Kraft",
-    "Bolsas grandes",
-    "Charolas RB160",
+    "Charolas RB 160",
     "Charolas portavasos",
-    "Gasolina",
-    "Luz",
-    "Internet",
-    "Servicio de agua",
-    "Renta",
-    "Nómina",
     "Detergente",
     "Papel cuadriculado",
     "Popotes",
-    "Publicidad",
     "Servilletas",
-    "Spotify",
-    "Vehiculo",
-    "Recoleccion Basura",
-    "Telefono",
     "Vasos chicos",
     "Vasos grandes",
     "Vasos latte",
     "Vasos cafe",
     "Vasitos salsita",
+    "Conchas",
+    "Servilletas"
+    "Otro"
+]
+
+OPERATIVOS = [
+    "Gasolina",
+    "Luz",
+    "Internet",
+    "Servicio de agua",
+    "Renta",
+    "Detergente",
+    "Publicidad",
+    "Spotify",
+    "Vehiculo",
+    "Recoleccion Basura",
+    "Telefono",
+    "Otro"
+]
+
+PERSONAL = [
+    "Comida",
+    "Gasto casa "
+    "Gasto personal"
     "Otro"
 ]
 
@@ -149,7 +170,7 @@ fecha = st.date_input(
 # TIPO DE GASTO
 tipo_gasto = st.selectbox(
     "Tipo de gasto",
-    ["Insumo", "Operativo"]
+    ["Insumo", "Operativo", "Personal"]
 )
 
 # CONCEPTO
@@ -160,12 +181,25 @@ if tipo_gasto == "Insumo":
         INSUMOS
     )
 
-else:
+elif tipo_gasto == "Operativo":
 
     concepto = st.selectbox(
         "Concepto",
         OPERATIVOS
     )
+
+else:
+
+    concepto = st.selectbox(
+        "Concepto",
+        PERSONAL
+    )
+
+# PROVEEDOR
+proveedor = st.text_input(
+    "Proveedor",
+    placeholder="Nombre del proveedor o persona que recibe el pago"
+)
 
 # MONTO
 monto = st.number_input(
@@ -195,52 +229,43 @@ comentarios = st.text_area(
 
 if st.button("Guardar gasto"):
 
-    try:
+    if monto <= 0:
+        st.warning("Ingresa un monto mayor a cero.")
 
-        fila = [
+    else:
+
+        sheet.append_row([
             str(fecha),
             tipo_gasto,
             concepto,
             monto,
             metodo_pago,
-            comentarios
-        ]
-
-        sheet.append_row(
-            fila,
-            value_input_option="USER_ENTERED",
-            insert_data_option="INSERT_ROWS"
-        )
-
-        # Guardar el último gasto en la sesión
-        st.session_state["ultimo_gasto"] = fila
+            comentarios,
+            proveedor
+        ])
 
         st.success("Gasto guardado correctamente")
 
-    except Exception as e:
-
-        st.error("Ocurrió un error al guardar:")
-        st.exception(e)
-
 # ----------------------------------------
-# MOSTRAR ÚLTIMO GASTO
+# MOSTRAR HISTORIAL
 # ----------------------------------------
 
-st.subheader("Último gasto registrado")
+st.subheader("Últimos gastos")
 
-ultimo_gasto = st.session_state.get("ultimo_gasto")
+datos = sheet.get_all_records()
 
-if ultimo_gasto:
+if datos:
 
-    st.write(f"**Fecha:** {ultimo_gasto[0]}")
-    st.write(f"**Tipo:** {ultimo_gasto[1]}")
-    st.write(f"**Concepto:** {ultimo_gasto[2]}")
-    st.write(f"**Monto:** ${float(ultimo_gasto[3]):,.2f}")
-    st.write(f"**Método de pago:** {ultimo_gasto[4]}")
+    df = pd.DataFrame(datos)
 
-    if len(ultimo_gasto) > 5 and ultimo_gasto[5]:
-        st.write(f"**Comentarios:** {ultimo_gasto[5]}")
+    st.dataframe(
+        df.tail(20),
+        use_container_width=True
+    )
 
-else:
+    total = df["Monto"].sum()
 
-    st.info("Registra un gasto para verlo aquí.")
+    st.metric(
+        "Total gastado",
+        f"${total:,.2f}"
+    )
